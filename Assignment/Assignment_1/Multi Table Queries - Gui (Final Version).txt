@@ -1,0 +1,58 @@
+/* 2a) What are the names and IDs of employees who are currently not assigned to any project?
+The names of the output columns should be empName and empID, respectively. */
+/*(Marked for submission)*/
+SELECT Employee.empName AS 'empName', Employee.empID AS 'empID'
+FROM Employee
+WHERE Employee.empID
+NOT IN
+(
+	SELECT Employee.empID AS 'empID'
+	FROM Employee INNER JOIN Assigned
+	ON Employee.empID = Assigned.empID
+);
+
+/* 2b) What are the names, jobs and roles of all employees whose role is different than their job? */
+SELECT Employee.empName, Employee.job, Assigned.role
+FROM Employee INNER JOIN Assigned
+ON Employee.empID = Assigned.empID
+WHERE Employee.job <> Assigned.role;
+
+/* 2c) What is the number of employees, by job, whose role is identical to their job? */
+SELECT job, COUNT(job) FROM
+(
+	SELECT Employee.job, Assigned.role
+	FROM Employee INNER JOIN Assigned
+	ON Employee.empID = Assigned.empID
+	WHERE Employee.job = Assigned.role
+) AS Jobs_are_same_as_Roles
+GROUP BY job;
+
+/* 2d) What is the sum of the salaries of all employees assigned to each project (return the project title and total salary for each project)? */
+WITH Salary_Sum_Project_Assigned AS
+(
+	SELECT Assigned.projID, SUM(Employee.salary) AS 'total_salary'
+	FROM Employee INNER JOIN Assigned
+	ON Employee.empID = Assigned.empID
+	GROUP BY Assigned.projID
+)
+
+SELECT Project.title, Salary_Sum_Project_Assigned.total_salary
+FROM Project INNER JOIN Salary_Sum_Project_Assigned 
+ON Salary_Sum_Project_Assigned.projID = Project.projID
+;
+
+/* 2e) Repeat (2d) but include an additional row for the total of the salaries of all employees not assigned to any project. The names of the output columns should be projID and projectSalary.
+The projID for the additional row representing employees without projects should be the SQL null value. If every employee is assigned to at least one project then the additional row is optional, meaning that you may include it but you are not required to do so.*/
+/*(Marked for submission)*/
+WITH Salary_Sum_ AS
+(
+	SELECT Assigned.projID, SUM(Employee.salary) AS 'total_salary'
+	FROM Employee LEFT JOIN Assigned
+	ON Employee.empID = Assigned.empID
+	GROUP BY Assigned.projID
+)
+
+SELECT Project.title, Salary_Sum_.total_salary
+FROM Project RIGHT JOIN Salary_Sum_ 
+ON Salary_Sum_.projID = Project.projID
+;

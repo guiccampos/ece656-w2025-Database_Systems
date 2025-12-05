@@ -1,0 +1,28 @@
+(my_env) root@TREZA-LT01:/home/ece656-w2025/Project/NSDI24-SIEVE/libCacheSim# python3 compute_trace_frequency_distribution.py
+Cache Trace Object Frequency Metrics:
+Unique objects: 3955591
+Total references: 104449989
+Min frequency: 1
+Max frequency: 257462
+Mean frequency: 26.41
+Median frequency: 11.0
+Standard deviation: 685.41
+Skewness (All Objects): 167.49
+Skewness (Low-Frequency Objects): 0.41
+Percentiles (25th, 50th, 75th, 90th, 95th, 99th): [  4.  11.  19.  37.  46. 111.]
+
+Top 10 most frequent objects:
+Object ID: 6395019200662738038, Frequency: 257462
+Object ID: 14045729357954276976, Frequency: 242112
+Object ID: 8564042769780484809, Frequency: 237552
+Object ID: 5800004820181075150, Frequency: 230322
+Object ID: 3626528826375389450, Frequency: 229716
+Object ID: 6398451605624157161, Frequency: 212643
+Object ID: 7171655880001834960, Frequency: 199353
+Object ID: 2955682936361361186, Frequency: 194230
+Object ID: 874548729159928607, Frequency: 173498
+Object ID: 6547821166443772640, Frequency: 171727
+Histogram data (including skewness for low-frequency objects) saved to histogram_data.txt
+Rank-Frequency data saved to rank_frequency_data_cluster7.oracleGeneral.zst.csv
+Log-Log Correlation (r-value): -0.8819
+Log-Log Correlation for cluster7.oracleGeneral.zst: -0.8819

@@ -1,0 +1,30 @@
+(my_env) root@TREZA-LT01:/home/ece656-w2025/Project/NSDI24-SIEVE/libCacheSim# python3 compute_trace_frequency_distribution.py
+/home/ece656-w2025/Project/NSDI24-SIEVE/libCacheSim/compute_trace_frequency_distribution.py:73: RuntimeWarning: Precision loss occurred in moment calculation due to catastrophic cancellation. This occurs when the data are nearly identical. Results may be unreliable.
+  low_freq_skewness = skew(low_freq_objects) if len(low_freq_objects) > 0 else 0
+Cache Trace Object Frequency Metrics:
+Unique objects: 29030282
+Total references: 88470732
+Min frequency: 1
+Max frequency: 8969783
+Mean frequency: 3.05
+Median frequency: 1.0
+Standard deviation: 1666.30
+Skewness (All Objects): 5373.28
+Skewness (Low-Frequency Objects): nan
+Percentiles (25th, 50th, 75th, 90th, 95th, 99th): [ 1.  1.  2.  4.  7. 19.]
+
+Top 10 most frequent objects:
+Object ID: 1907608668241150562, Frequency: 8969783
+Object ID: 4508712317639236806, Frequency: 183809
+Object ID: 7327019601103553801, Frequency: 137411
+Object ID: 4054725286929431540, Frequency: 111451
+Object ID: 9985534876904994274, Frequency: 91184
+Object ID: 2420857701030287002, Frequency: 86251
+Object ID: 2102063693696229923, Frequency: 76585
+Object ID: 17105166843644904700, Frequency: 65278
+Object ID: 14787379526181101033, Frequency: 61359
+Object ID: 627350563971990820, Frequency: 60255
+Histogram data (including skewness for low-frequency objects) saved to histogram_data.txt
+Rank-Frequency data saved to rank_frequency_data_meta_rprn.oracleGeneral.zst.csv
+Log-Log Correlation (r-value): -0.9704
+Log-Log Correlation for meta_rprn.oracleGeneral.zst: -0.9704

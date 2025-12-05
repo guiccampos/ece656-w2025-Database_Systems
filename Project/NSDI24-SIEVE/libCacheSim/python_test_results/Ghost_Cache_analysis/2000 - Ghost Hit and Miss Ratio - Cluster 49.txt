@@ -1,0 +1,40 @@
+100MB
+Ghost Cache Real-time Statistics:
+Total Ghost Accesses: 317165694
+Ghost Hit Count: 46253866
+Ghost Miss Count: 270911828
+Ghost Hit Ratio: 0.1458 (14.58%)
+Ghost Miss Ratio: 0.8542 (85.42%)
+
+
+250MB
+Ghost Cache Real-time Statistics:
+Total Ghost Accesses: 231227241
+Ghost Hit Count: 20836683
+Ghost Miss Count: 210390558
+Ghost Hit Ratio: 0.0901 (9.01%)
+Ghost Miss Ratio: 0.9099 (90.99%)
+
+500MB
+Ghost Cache Real-time Statistics:
+Total Ghost Accesses: 124087580
+Ghost Hit Count: 4549734
+Ghost Miss Count: 119537846
+Ghost Hit Ratio: 0.0367 (3.67%)
+Ghost Miss Ratio: 0.9633 (96.33%)
+
+1024MB
+Ghost Cache Real-time Statistics:
+Total Ghost Accesses: 93108635
+Ghost Hit Count: 984319
+Ghost Miss Count: 92124316
+Ghost Hit Ratio: 0.0106 (1.06%)
+Ghost Miss Ratio: 0.9894 (98.94%)
+
+2048MB
+Ghost Cache Real-time Statistics:
+Total Ghost Accesses: 52011743
+Ghost Hit Count: 287655
+Ghost Miss Count: 51724088
+Ghost Hit Ratio: 0.0055 (0.55%)
+Ghost Miss Ratio: 0.9945 (99.45%)

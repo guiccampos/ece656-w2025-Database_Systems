@@ -1,0 +1,6 @@
+Ghost Cache Real-time Statistics:
+Total Ghost Accesses: 103270647
+Ghost Hit Count: 13901717
+Ghost Miss Count: 89368930
+Ghost Hit Ratio: 0.1346 (13.46%)
+Ghost Miss Ratio: 0.8654 (86.54%)

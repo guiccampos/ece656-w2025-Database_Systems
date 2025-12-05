@@ -1,0 +1,22 @@
+Cache Size,Cache Type,Miss Ratio,Byte Miss Ratio
+50mb,Sieve,0.2116,0.3093
+50mb,Sieve_size,0.2109,0.3094
+50mb,Belady,0.1883,0.2656
+100mb,Sieve,0.1773,0.2601
+100mb,Sieve_size,0.1769,0.2601
+100mb,Belady,0.132,0.1883
+250mb,Sieve,0.1347,0.1988
+250mb,Sieve_size,0.1343,0.199
+250mb,Belady,0.0923,0.135
+500mb,Sieve,0.1081,0.1603
+500mb,Sieve_size,0.108,0.1603
+500mb,Belady,0.0733,0.1081
+750mb,Sieve,0.0952,0.1415
+750mb,Sieve_size,0.0951,0.1414
+750mb,Belady,0.0648,0.0968
+1gb,Sieve,0.0865,0.128
+1gb,Sieve_size,0.0864,0.128
+1gb,Belady,0.0594,0.0899
+2gb,Sieve,0.0708,0.1038
+2gb,Sieve_size,0.0708,0.1039
+2gb,Belady,0.0512,0.0807

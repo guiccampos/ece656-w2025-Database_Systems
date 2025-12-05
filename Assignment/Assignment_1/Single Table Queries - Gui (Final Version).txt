@@ -1,0 +1,74 @@
+/* 1a) Which departments are located in Cairo? */
+SELECT deptName
+FROM Department
+WHERE location = 'Cairo';
+
+/* 1b) How many people are employed in each job type (see Employee.job column) in the company, ordered ascending by job type?
+The names of the output columns for the job type and number of people should be job and count, respectively.*/
+/*(Marked for submission)*/
+SELECT job as 'job', COUNT(job) as 'count'
+FROM Employee
+GROUP BY job
+ORDER BY job ASC;
+
+/* 1c) What are the names and salaries of the engineers? */
+SELECT Employee.empName, Employee.job, Employee.salary
+FROM Employee
+WHERE Employee.job = 'engineer';
+
+/* 1d) What is the average salary by job type? */
+SELECT job, AVG(Salaries_by_job.salary)
+FROM
+(
+	SELECT Employee.empName, Employee.job, Employee.salary
+	FROM Employee
+) AS Salaries_by_job
+GROUP BY job;
+
+/* 1e) What is the ID of the department (or departments if there is tie) with the most engineers? The name of the output
+column should be deptID. Assume that there is at least one department with at least one employee in it. */
+/*(Marked for submission)*/
+SELECT deptID
+FROM Employee
+WHERE job ='engineer'
+GROUP BY deptID
+HAVING COUNT(job) =
+(
+	SELECT MAX(engineer_count)
+	FROM
+	(
+		SELECT deptID, COUNT(job) as 'engineer_count'
+		FROM Employee
+		WHERE job ='engineer'
+		GROUP BY deptID
+	) AS engineer_count_by_dept
+);
+
+/* 1f) What is the percentage of engineers in each department (provide the corresponding department ID and percentage)? */
+SELECT Employee_Count.deptID, COALESCE((Engineer_Count.Engineer_Count / Employee_Count.Employee_Count) * 100, 0) AS 'Engineer Percentage' # Coalesce Function prevents "Null" Values from appearing in the query. If it appears, it will be replaced as '0' 
+FROM
+	(
+	SELECT deptID, COUNT(job) as Employee_Count 
+	FROM Employee
+	GROUP BY deptID
+    ) AS Employee_Count
+    LEFT JOIN
+	(SELECT deptID, COUNT(job) as Engineer_Count
+	FROM Employee
+    WHERE job = 'engineer'
+	GROUP BY deptID
+    ) AS Engineer_Count
+ON Employee_Count.deptID = Engineer_Count.deptID
+;
+
+/* 1g) Return the empID of all employees earning the second-highest salary, as defined in Appendix A for k = 2. Assume that there are at least two distinct non-null salaries in the data set. */
+/*(Marked for submission)*/
+SELECT empID
+FROM
+	(
+	SELECT empID, salary, RANK() OVER w AS 'kth'
+	FROM Employee
+	WINDOW w AS (ORDER BY salary DESC)
+	) AS Subquery
+WHERE kth = 2
+;

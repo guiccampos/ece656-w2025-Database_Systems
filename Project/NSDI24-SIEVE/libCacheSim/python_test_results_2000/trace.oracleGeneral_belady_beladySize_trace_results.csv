@@ -1,0 +1,15 @@
+Cache Size,Cache Type,Miss Ratio,Byte Miss Ratio
+10mb,Belady,0.8122,0.9584
+10mb,BeladySize,0.7885,0.9599
+50mb,Belady,0.7687,0.8877
+50mb,BeladySize,0.7233,0.893
+100mb,Belady,0.7215,0.8219
+100mb,BeladySize,0.6734,0.8313
+250mb,Belady,0.6247,0.6886
+250mb,BeladySize,0.5678,0.6994
+500mb,Belady,0.5426,0.5838
+500mb,BeladySize,0.4979,0.5838
+750mb,Belady,0.5092,0.5238
+750mb,BeladySize,0.4643,0.5238
+1gb,Belady,0.4301,0.4647
+1gb,BeladySize,0.4301,0.4647

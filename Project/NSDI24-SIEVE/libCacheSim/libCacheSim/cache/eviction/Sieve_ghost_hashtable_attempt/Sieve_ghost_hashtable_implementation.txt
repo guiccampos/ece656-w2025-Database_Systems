@@ -1,0 +1,400 @@
+#include "../../dataStructure/hashtable/hashtable.h"
+#include "../../include/libCacheSim/cache.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Structure representing a ghost cache entry
+typedef struct ghost_cache {
+    obj_id_t obj_id;                // Object ID of the cached object
+    struct ghost_cache *prev;       // Pointer to the previous ghost cache entry
+    struct ghost_cache *next;       // Pointer to the next ghost cache entry
+} ghost_cache_t;
+
+// Structure holding parameters for the Sieve cache
+typedef struct {
+    cache_obj_t *q_head;           // Head of the main cache 
+    cache_obj_t *q_tail;           // Tail of the main cache
+    cache_obj_t *pointer;          // Current position of the "hand" for eviction
+    ghost_cache_t *ghost_head;     // Head of the ghost cache (most recent)
+    ghost_cache_t *ghost_tail;     // Tail of the ghost cache (least recent)
+    int ghost_size;                // Current size of the ghost cache
+    int max_ghost_size;            // Maximum size of the ghost cache (1000)
+    hashtable_t *ghost_table;      // Hashtable for fast lookup of ghost cache entries
+} Sieve_params_t;
+
+// ***********************************************************************
+// ****                                                               ****
+// ****                   function declarations                       ****
+// ****                                                               ****
+// ***********************************************************************
+// Function declarations for cache operations
+static void Sieve_free(cache_t *cache);                                                               // Free resources used by the cache
+static bool Sieve_get(cache_t *cache, const request_t *req);                                          // Get an object from the cache
+static cache_obj_t *Sieve_find(cache_t *cache, const request_t *req, const bool update_cache);        // Find an object in the cache
+static cache_obj_t *Sieve_insert(cache_t *cache, const request_t *req);                               // Insert an object into the cache
+static cache_obj_t *Sieve_to_evict(cache_t *cache, const request_t *req);                             // Determine which object to evict
+static void Sieve_evict(cache_t *cache, const request_t *req);                                        // Evict an object from the cache
+static bool Sieve_remove(cache_t *cache, const obj_id_t obj_id);                                      // Remove an object from the cache
+
+// ***********************************************************************
+// ****                                                               ****
+// ****                   end user facing functions                   ****
+// ****                                                               ****
+// ****                       init, free, get                         ****
+// ***********************************************************************
+
+/**
+ * @brief initialize cache
+ *
+ * @param ccache_params some common cache parameters
+ * @param cache_specific_params cache specific parameters, see parse_params
+ * function or use -e "print" with the cachesim binary
+ */
+ 
+// Initializes the generic cache structure.
+cache_t *Sieve_ghost_init(const common_cache_params_t ccache_params, const char *cache_specific_params) {
+    cache_t *cache = cache_struct_init("Sieve_ghost", ccache_params, cache_specific_params);
+
+    cache->cache_init = Sieve_ghost_init;           // Initializes the cache (self-reference)
+    cache->cache_free = Sieve_free;                 // Calls the function "Sieve_free" to clean up resources 
+    cache->get = Sieve_get;                         // Calls the function that handle cache hits/misses
+    cache->find = Sieve_find;                       // Calls the function that locates objects in the cache
+    cache->insert = Sieve_insert;                   // Calls the function that adds the new object to the cache
+    cache->evict = Sieve_evict;                     // Calls the function that evicts and object
+    cache->remove = Sieve_remove;
+    cache->to_evict = Sieve_to_evict;               // Calls the function that finds the next object to evict
+
+    // Should I call my functions to ghost cache as well?
+
+    // A flag in "ccache_params" indicates whether metadata should be tracked.
+    if (ccache_params.consider_obj_metadata) {
+        cache->obj_md_size = 1; // Metadata is tracked
+    } else {
+        cache->obj_md_size = 0; // No metadata tracking
+    }
+
+    //Allocate and initialize eviction parameters
+    cache->eviction_params = my_malloc(Sieve_params_t);                   // Allocates memory for "Sieve_params_t" parameter
+    memset(cache->eviction_params, 0, sizeof(Sieve_params_t));            // Initializes the memory to zero (ensures a ll fields start with default values - no bias)
+    Sieve_params_t *params = (Sieve_params_t *)cache->eviction_params;    // A pointer to the allocated structure, cast to the correct type (Sieve_params_t *)
+    params->pointer = NULL;
+    params->q_head = NULL;
+    params->q_tail = NULL;
+    params->ghost_head = NULL;
+    params->ghost_tail = NULL;
+    params->ghost_size = 0;
+    params->max_ghost_size = 1000;                                        // Hardcoded value of the objects that will be stored in the ghost cache
+
+    // Initialize the hashtable for ghost cache
+    params->ghost_table = create_hashtable(10); // Example size, adjust as needed
+
+    return cache;                                                         // Returns the fully initialized cache structure
+}
+
+/**
+ * free resources used by this cache
+ *
+ * @param cache
+ */
+// Update the free function
+static void Sieve_free(cache_t *cache) {
+    Sieve_params_t *params = (Sieve_params_t *)cache->eviction_params;    // Get Sieve-specific parameters
+    
+    // Free the ghost cache list
+    ghost_cache_t *current = params->ghost_head;                          // Start from the head of the ghost cache
+    while (current != NULL) {
+        ghost_cache_t *next = current->next;                              // Store the next entry
+        free(current);                                                    // Free the current entry
+        current = next;                                                   // Move to the next entry
+    }
+    
+    free_hashtable(params->ghost_table); // Free the hashtable
+    free(cache->eviction_params);                                         // Release memory used by the Sieve-specific eviction parameters. The "cache->eviction_params" is a pointer to a Sieve_size_params_t structure, which was allocated during cache initialization "Sieve_ghost_init"
+    cache_struct_free(cache);                                             // Deallocates memory used by the generic cache structure and its components. The "cache_struct_free" is a framework function that handles the cleanup of  ccache resource, ensuring that they are properly released
+}
+
+/**
+ * @brief this function is the user facing API
+ * it performs the following logic
+ *
+ * ```
+ * if obj in cache:
+ *    update_metadata
+ *    return true
+ * else:
+ *    if cache does not have enough space:
+ *        evict until it has space to insert
+ *    insert the object
+ *    return false
+ * ```
+ *
+ * @param cache
+ * @param req
+ * @return true if cache hit, false if cache miss
+ */
+
+static void add_to_ghost_cache(Sieve_params_t *params, obj_id_t obj_id) {
+    // Create new ghost_cache_t structure
+    ghost_cache_t *new_entry = malloc(sizeof(ghost_cache_t));
+    new_entry->obj_id = obj_id;     // Set the object ID
+    new_entry->next = NULL;         // Initialize next pointer to NULL
+    new_entry->prev = NULL;         // Initialize previous pointer to NULL
+
+    // Insert the obj_id into the hashtable
+    hashtable_insert_obj_id(params->ghost_table, obj_id); // Store only the obj_id
+
+    // If the ghost cache is empty, set the new entry as head and tail
+    if (params->ghost_head == NULL) {
+        params->ghost_head = new_entry;     // Set head to new entry
+        params->ghost_tail = new_entry;     // Set tail to new entry
+        params->ghost_size = 1;             // Update ghost cache size
+        return;
+    }
+
+    // Add the new entry to the front of the ghost cache (most recent)
+    new_entry->next = params->ghost_head;     // Link new entry to current head
+    params->ghost_head->prev = new_entry;     // Link current head back to new entry
+    params->ghost_head = new_entry;           // Update head to new entry
+
+    // If the ghost cache exceeds maximum size, remove the oldest entry
+    if (params->ghost_size >= params->max_ghost_size) {
+        ghost_cache_t *oldest = params->ghost_tail;         // Get the oldest entry
+        params->ghost_tail = oldest->prev;                  // Update tail to the previous entry
+        params->ghost_tail->next = NULL;                    // Remove link to the oldest entry
+        free(oldest);                                       // Free the oldest entry
+        hashtable_delete_obj_id(params->ghost_table, oldest->obj_id); // Remove from hashtable
+    } else {
+        params->ghost_size++; // Increment ghost cache size
+    }
+}
+
+// Helper function to check if an object exists in the ghost cache
+static bool is_in_ghost_cache(Sieve_params_t *params, obj_id_t obj_id) {
+    return hashtable_find_obj_id(params->ghost_table, obj_id) != NULL;
+}
+
+static bool Sieve_get(cache_t *cache, const request_t *req) {				// cache_t *cache: A pointer to the cache instance. const request_t *req: A pointer to the request structure, which contains details about the requested object (such as object ID, size)
+  bool ck_hit = cache_get_base(cache, req);									        // "cache_get_base" is a helper function provided by the caching framework. it checks if the object exists in the cache by calling "cache->find", which points to the "Sieve_size_find" method
+  return ck_hit;															                      // Returns "True" on cache hit and "False" on cache miss
+}
+
+// ***********************************************************************
+// ****                                                               ****
+// ****       developer facing APIs (used by cache developer)         ****
+// ****                                                               ****
+// ***********************************************************************
+
+/**
+ * @brief find an object in the cache
+ *
+ * @param cache
+ * @param req
+ * @param update_cache whether to update the cache,
+ *  if true, the object is promoted
+ *  and if the object is expired, it is removed from the cache
+ * @return the object or NULL if not found
+ */
+static cache_obj_t *Sieve_find(cache_t *cache, const request_t *req,
+                               const bool update_cache) {					// cache_t *cache: A pointer to the cache instance. const request_t *req: A pointer to the request structure, which contains details about the requested object (such as object ID, size). const bool update_cache: A flag indicating whether to update the cache metadata  (such as frequency)
+  cache_obj_t *cache_obj = cache_find_base(cache, req, update_cache);		// Delegates the object lookup to the framework's base function called "cache_find_base". Returns a pointer to the found object (cache_obj_t *) or NULL if the object is not found.
+  if (cache_obj != NULL && update_cache) {
+    cache_obj->sieve.freq = 1;												// On a hit, frequency is set to 1, but the object stays in place in the queue
+  }
+
+  return cache_obj;															// The "cache_obj_t *" returns a pointer to the found object if it exists in 
+}
+
+/**
+ * @brief insert an object into the cache,
+ * update the hash table and cache metadata
+ * this function assumes the cache has enough space
+ * eviction should be
+ * performed before calling this function
+ *
+ * @param cache
+ * @param req
+ * @return the inserted object
+ */
+
+// Update the insert function
+static cache_obj_t *Sieve_insert(cache_t *cache, const request_t *req) {
+    Sieve_params_t *params = cache->eviction_params; // Get Sieve-specific parameters
+    
+    cache_obj_t *obj = cache_insert_base(cache, req); // Insert the object using base function
+    
+    // Initialize frequency to 0 by default
+    obj->sieve.freq = 0;
+    
+    // Check if the object exists in the ghost cache
+    bool ghost_hit = is_in_ghost_cache(params, req->obj_id);
+    
+    if (ghost_hit) {
+        // Ghost cache hit - mark with freq = 1
+        obj->sieve.freq = 1;
+        
+        // Insert after the hand pointer (i.e., between hand and head)
+        if (params->pointer != NULL) {
+            // Insert between pointer and the element before it (toward the head)
+            cache_obj_t *insert_after = params->pointer;
+            
+            // Connect the new object with its neighbors
+            obj->queue.next = insert_after->queue.next; // Link to next object
+            obj->queue.prev = insert_after; // Link back to the pointer
+            
+            // Update the neighbors to point to the new object
+            if (insert_after->queue.next != NULL) {
+                insert_after->queue.next->queue.prev = obj; // Link next object back to new object
+            } else {
+                // If inserting after the last element, update q_tail
+                params->q_tail = obj; // Update tail to new object
+            }
+            insert_after->queue.next = obj; // Link pointer to new object
+        } else {
+            // If pointer is NULL, prepend to head as before
+            prepend_obj_to_head(&params->q_head, &params->q_tail, obj); // Add to head
+        }
+    } else {
+        // Normal insert at the head
+        prepend_obj_to_head(&params->q_head, &params->q_tail, obj); // Add to head
+    }
+    
+    return obj; // Return the inserted object
+}
+
+/**
+ * @brief find the object to be evicted
+ * this function does not actually evict the object or update metadata
+ * not all eviction algorithms support this function
+ * because the eviction logic cannot be decoupled from finding eviction
+ * candidate, so use assert(false) if you cannot support this function
+ *
+ * @param cache the cache
+ * @return the object to be evicted
+ */
+static cache_obj_t *Sieve_to_evict_with_freq(cache_t *cache, const request_t *req, int to_evict_freq) {			// cache_t *cache: A pointer to the cache instance. const request_t *req: A pointer to the request structure, which contains details about the requested object (such as object ID, size) and the frequency threshold
+  Sieve_params_t *params = cache->eviction_params;							// Retrieves the Sieve-specific eviction parameters from the cache that were determined between lines "75 and 78"
+  cache_obj_t *pointer = params->pointer;
+
+    // If we have run one full round or first eviction
+    if (pointer == NULL) pointer = params->q_tail; // Start at the tail if pointer is NULL
+
+    // Find the first untouched object
+    while (pointer != NULL && pointer->sieve.freq > to_evict_freq) {
+        pointer = pointer->queue.prev; // Move to the previous object
+    }
+
+  /* if we have finished one around, start from the tail */
+  if (pointer == NULL) {
+    pointer = params->q_tail;
+    while (pointer != NULL && pointer->sieve.freq > to_evict_freq) {
+      pointer = pointer->queue.prev;
+    }
+  }
+
+    if (pointer == NULL) return NULL; // Return NULL if no object found
+
+    return pointer; // Return the found object
+}
+
+static cache_obj_t *Sieve_to_evict(cache_t *cache, const request_t *req) {	// cache_t *cache: A pointer to the cache instance. const request_t *req: A pointer to the request structure, which contains details about the requested object (such as object ID, size)
+  // because we do not change the frequency of the object,
+  // if all objects have frequency 1, we may return NULL
+  int to_evict_freq = 0;													// Sets initial frequency value for eviction
+
+    cache_obj_t *obj_to_evict = Sieve_to_evict_with_freq(cache, req, to_evict_freq); // Find an object to evict
+
+    while (obj_to_evict == NULL) { // If no object found
+        to_evict_freq += 1; // Increment frequency threshold
+
+        obj_to_evict = Sieve_to_evict_with_freq(cache, req, to_evict_freq); // Retry finding an object to evict
+    }
+
+    return obj_to_evict; // Return the selected eviction candidate
+}
+
+/**
+ * @brief evict an object from the cache
+ * it needs to call cache_evict_base before returning
+ * which updates some metadata such as n_obj, occupied size, and hash table
+ *
+ * @param cache
+ * @param req not used
+ * @param evicted_obj if not NULL, return the evicted object to caller
+ */
+// Update the evict function
+static void Sieve_evict(cache_t *cache, const request_t *req) {
+    Sieve_params_t *params = cache->eviction_params; // Get Sieve-specific parameters
+
+    cache_obj_t *obj = params->pointer == NULL ? params->q_tail : params->pointer; // Start from pointer or tail
+
+    while (obj->sieve.freq > 0) { // Decrement frequency until it reaches 0
+        obj->sieve.freq -= 1; // Decrease frequency
+        obj = obj->queue.prev == NULL ? params->q_tail : obj->queue.prev; // Move to previous object
+    }
+
+    params->pointer = obj->queue.prev; // Update pointer to the previous object
+    remove_obj_from_list(&params->q_head, &params->q_tail, obj); // Remove object from the main cache
+    
+    // Add object ID to ghost cache before evicting
+    add_to_ghost_cache(params, obj->obj_id);
+    
+    cache_evict_base(cache, obj, true); // Call base function to evict the object
+}
+
+// Function to remove an object from the cache
+static void Sieve_remove_obj(cache_t *cache, cache_obj_t *obj_to_remove) {
+    DEBUG_ASSERT(obj_to_remove != NULL); // Ensure the object to remove is not NULL
+    Sieve_params_t *params = cache->eviction_params; // Get Sieve-specific parameters
+    if (obj_to_remove == params->pointer) {
+        params->pointer = obj_to_remove->queue.prev; // Update pointer if removing the current pointer
+    }
+    remove_obj_from_list(&params->q_head, &params->q_tail, obj_to_remove); // Remove object from the main cache
+    cache_remove_obj_base(cache, obj_to_remove, true); // Call base function to remove the object
+}
+
+/**
+ * @brief remove an object from the cache
+ * this is different from cache_evict because it is used to for user trigger
+ * remove, and eviction is used by the cache to make space for new objects
+ *
+ * it needs to call cache_remove_obj_base before returning
+ * which updates some metadata such as n_obj, occupied size, and hash table
+ *
+ * @param cache
+ * @param obj_id
+ * @return true if the object is removed, false if the object is not in the
+ * cache
+ */
+static bool Sieve_remove(cache_t *cache, const obj_id_t obj_id) {
+    cache_obj_t *obj = hashtable_find_obj_id(cache->hashtable, obj_id); // Find object by ID
+    if (obj == NULL) {
+        return false; // Return false if object not found
+    }
+
+    Sieve_remove_obj(cache, obj); // Remove the object
+
+    return true; // Return true if the object was removed
+}
+
+// Function to verify the integrity of the cache
+static void Sieve_verify(cache_t *cache) {
+    Sieve_params_t *params = cache->eviction_params; // Get Sieve-specific parameters
+    int64_t n_obj = 0, n_byte = 0; // Initialize counters for objects and bytes
+    cache_obj_t *obj = params->q_head; // Start from the head of the main cache
+
+    while (obj != NULL) {
+        assert(hashtable_find_obj_id(cache->hashtable, obj->obj_id) != NULL); // Ensure object is in the hashtable
+        n_obj++; // Increment object count
+        n_byte += obj->obj_size; // Add object size to total byte count
+        obj = obj->queue.next; // Move to the next object
+    }
+
+    assert(n_obj == cache->get_n_obj(cache)); // Verify object count matches
+    assert(n_byte == cache->get_occupied_byte(cache)); // Verify byte count matches
+}
+
+#ifdef __cplusplus
+}
+#endif
